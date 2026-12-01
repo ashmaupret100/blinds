@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Lumen & Line — Custom Photo Zebra Blinds
 
-## Getting Started
-
-First, run the development server:
+A Next.js (App Router) + TypeScript + Tailwind CSS store where customers upload a picture, see it printed on a realistic zebra blind, size it, position it and order multiple custom designs.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
+npm run build && npm start
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Routes
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Route | Purpose |
+| --- | --- |
+| `/` | Homepage (hero, how it works, inspiration, benefits, FAQ) |
+| `/designer` | Design Studio. Deep links: `?sample=<id>`, `?edit=<cartItemId>` |
+| `/cart` | Itemised cart (edit / quantity / remove) |
+| `/checkout` | Contact, addresses, shipping method, payment placeholder |
+| `POST /api/checkout` | Payment stub — returns 501 until a provider is connected |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Architecture
 
-## Learn More
+```
+types/                      Strongly typed models (design, product, cart/pricing)
+lib/config/                 Product spec (limits, presets, colours, bands) + sample art   ← PLACEHOLDER values
+lib/pricing/                Pricing config + pure calculation functions                   ← PLACEHOLDER values
+lib/blind-rendering/        Canvas render engine: scene layout, geometry (cover-fit, crop, PPI), textures
+lib/image-processing/       Upload validation/decoding, preview downscale, ref-counted image cache
+lib/storage/                IndexedDB image repository, localStorage adapter, image garbage collection
+lib/validation/             Dimension, file and checkout validation
+lib/checkout/               Order payload builder + payment provider client
+stores/                     Zustand stores (designs, cart) persisted to localStorage
+components/blind-visualizer BlindCanvas (interactive), DesignPreview, thumbnails
+components/customization    Studio: photo / size / adjust / style panels, design switcher, actions
+components/{cart,checkout,homepage,layout,common,image-upload}
+```
 
-To learn more about Next.js, take a look at the following resources:
+### Key decisions
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Rendering:** HTML Canvas. The image is mapped onto the full fabric with a uniform "cover" scale (never stretched), baked once into an offscreen "print" bitmap with a weave texture, then sliced into opaque bands. Sheer bands show the window behind through a translucent voile; the rear layer's printed band shows through when the blind is closed. The same renderer drives the studio, thumbnails and marketing previews.
+- **Images:** the original file is stored untouched in IndexedDB (localStorage is too small); a ≤2400px preview is used on screen. Object URLs are ref-counted and revoked. Unreferenced images are garbage-collected.
+- **Production data:** each cart item stores an independent design snapshot plus a normalised crop rectangle on the original image.
+- **Backend-ready:** swap `lib/storage/image-store.ts` (`ImageRepository`) and `lib/storage/persist-storage.ts` (zustand `StateStorage`) for API-backed implementations; implement Stripe in `app/api/checkout/route.ts` (recompute prices server-side and upload originals).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+> Manufacturing limits, band sizes and all prices are placeholders — edit `lib/config/product-config.ts` and `lib/pricing/pricing-config.ts`.
